@@ -187,7 +187,7 @@ with map_col:
         })
     map_df = pd.DataFrame(map_rows)
 
-    fig_map = px.scatter_mapbox(
+    fig_map = px.scatter_map(
         map_df,
         lat="Lat",
         lon="Lon",
@@ -205,7 +205,7 @@ with map_col:
         height=470,
     )
     fig_map.update_layout(
-        mapbox_style="carto-darkmatter",
+        map_style="carto-darkmatter",
         margin={"r": 0, "t": 0, "l": 0, "b": 0},
         paper_bgcolor="#091A30",
         legend=dict(
