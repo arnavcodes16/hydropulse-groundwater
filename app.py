@@ -1,8 +1,10 @@
-import joblib
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error
+from sklearn.preprocessing import LabelEncoder
 
 st.set_page_config(
     page_title="HydroPulse | Telangana & AP Groundwater GIS",
@@ -85,24 +87,40 @@ DISTRICT_COORDS = {
 }
 
 # ==========================================
-# 2. LOAD MODEL & DATA
+# 2. LOAD DATA & TRAIN MODEL (CACHED)
 # ==========================================
-bundle = joblib.load("groundwater_model.joblib")
-model = bundle["model"]
-state_encoder = bundle["state_encoder"]
-district_encoder = bundle["district_encoder"]
-model_mae = bundle["mae"]
-
 @st.cache_data
 def load_data():
     return pd.read_csv("master_groundwater_rainfall_1995_2026.csv")
+
+@st.cache_resource
+def load_or_train_model(data):
+    df_m = data.copy()
+    s_enc = LabelEncoder()
+    d_enc = LabelEncoder()
+    df_m["State_Encoded"] = s_enc.fit_transform(df_m["State"])
+    df_m["District_Encoded"] = d_enc.fit_transform(df_m["District"])
+
+    feats = ["State_Encoded", "District_Encoded", "Year", "Month", "Rainfall", "Humidity"]
+    target = "Groundwater_Level_mbgl"
+
+    train = df_m[df_m["Year"] <= 2021]
+    test = df_m[df_m["Year"] >= 2022]
+
+    rf = RandomForestRegressor(n_estimators=150, max_depth=15, random_state=42, n_jobs=-1)
+    rf.fit(train[feats], train[target])
+    mae = mean_absolute_error(test[target], rf.predict(test[feats]))
+    return rf, s_enc, d_enc, mae
+
+raw_df = load_data()
+model, state_encoder, district_encoder, model_mae = load_or_train_model(raw_df)
 
 # ==========================================
 # 3. LEFT SIDEBAR (FILTERS & SCENARIOS)
 # ==========================================
 st.sidebar.markdown("### 💧 FILTERS & SCENARIO")
 uploaded = st.sidebar.file_uploader("Upload Custom CSV (optional)", type=["csv"])
-df = pd.read_csv(uploaded) if uploaded else load_data()
+df = pd.read_csv(uploaded) if uploaded else raw_df
 
 state = st.sidebar.selectbox("State", sorted(df["State"].unique()))
 districts = sorted(df[df["State"] == state]["District"].unique())
